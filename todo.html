@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>gpark todo — week view</title>
+<style>
+ :root {
+   --bg: #f4f5f7;
+   --col-bg: #ffffff;
+   --col-border: #e2e4e8;
+   --text: #1b1b1f;
+   --done: #9aa0a6;
+   --accent: #3b6ef5;
+   --postit: #fff6c7;
+   --postit-border: #f0e39a;
+   --today: #eef3ff;
+   --today-border: #b9ccff;
+   --drop: #d7e3ff;
+ }
+ * { box-sizing: border-box; }
+ html, body { height: 100%; margin: 0; }
+ body {
+   font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+   background: var(--bg);
+   color: var(--text);
+   padding: 16px;
+ }
+ h1 { font-size: 16px; font-weight: 600; margin: 0 0 12px; color: #444; }
+ h1 span { font-weight: 400; color: #888; font-size: 13px; }
+
+
+ #week {
+   display: grid;
+   grid-template-columns: repeat(7, minmax(160px, 1fr));
+   gap: 10px;
+   align-items: start;
+ }
+
+
+ .col {
+   background: var(--col-bg);
+   border: 1px solid var(--col-border);
+   border-radius: 10px;
+   padding: 8px;
+   min-height: 120px;
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+ }
+ .col.weekend { background: #f1f2f4; }
+ .col.today { background: var(--today); border-color: var(--today-border); }
+
+
+ .col-head {
+   display: flex;
+   flex-direction: column;
+   padding: 2px 4px 6px;
+   border-bottom: 1px solid var(--col-border);
+ }
+ .col-head .dow { font-weight: 700; font-size: 13px; letter-spacing: .02em; }
+ .col-head .date { color: #8a8f98; font-size: 12px; }
+ .col.today .col-head .dow::after { content: " • today"; color: var(--accent); font-weight: 600; font-size: 11px; }
+
+
+ .section { border-radius: 8px; }
+ .section.postit {
+   background: var(--postit);
+   border: 1px solid var(--postit-border);
+   padding: 6px;
+   box-shadow: 0 1px 2px rgba(0,0,0,.08);
+ }
+ .section-head {
+   font-size: 11px;
+   text-transform: uppercase;
+   letter-spacing: .04em;
+   color: #8a8f98;
+   font-weight: 700;
+   padding: 2px 4px;
+   display: flex;
+   align-items: center;
+   gap: 4px;
+   user-select: none;
+ }
+ .section.postit .section-head { color: #9a8a2a; cursor: pointer; }
+ .section-head .caret { font-size: 10px; width: 10px; display: inline-block; transition: transform .1s; }
+ .section-head.collapsed .caret { transform: rotate(-90deg); }
+
+
+ .list { display: flex; flex-direction: column; min-height: 6px; }
+ .list.drop-hint { background: var(--drop); border-radius: 6px; }
+
+
+ /* hidden postit sections: invisible normally, revealed as thin drop strips
+    only while a drag is in progress so items can be dropped into any day */
+ .section.drop-only { display: none; }
+ body.drag-active .section.drop-only {
+   display: block;
+   opacity: .6;
+   border-style: dashed;
+ }
+ body.drag-active .section.drop-only .add-row { display: none; }
+ body.drag-active .section.drop-only .list { min-height: 24px; }
+
+
+ .task-group { }
+ .children { margin-left: 18px; }
+
+
+ .row {
+   display: flex;
+   align-items: flex-start;
+   gap: 4px;
+   padding: 2px 3px;
+   border-radius: 6px;
+   cursor: default;
+ }
+ .row:hover { background: rgba(0,0,0,.04); }
+ .row.selected { background: #e3ecff; outline: 1px solid #b9ccff; }
+ .row.dragging { opacity: .4; }
+
+
+ .radio {
+   flex: 0 0 auto;
+   width: 18px; height: 18px;
+   line-height: 18px;
+   text-align: center;
+   border-radius: 50%;
+   cursor: pointer;
+   font-size: 13px;
+   user-select: none;
+   margin-top: 1px;
+ }
+ .radio.empty { border: 1.5px solid #c3c7cf; color: transparent; }
+ .radio.empty:hover { border-color: var(--accent); }
+ .radio.done { }
+
+
+ .caret-child {
+   flex: 0 0 auto;
+   width: 12px;
+   text-align: center;
+   cursor: pointer;
+   color: #8a8f98;
+   font-size: 10px;
+   margin-top: 3px;
+   user-select: none;
+ }
+ .caret-spacer { flex: 0 0 auto; width: 12px; }
+
+
+ .elbow {
+   flex: 0 0 auto;
+   width: 14px;
+   text-align: center;
+   color: #9aa0a6;
+   font-size: 14px;
+   line-height: 18px;
+   margin-top: 1px;
+   user-select: none;
+ }
+
+
+ #toolbar {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   margin: 0 0 12px;
+ }
+ #toolbar button {
+   font: inherit;
+   border: 1px solid var(--col-border);
+   background: #fff;
+   border-radius: 6px;
+   padding: 4px 9px;
+   cursor: pointer;
+   color: #333;
+ }
+ #toolbar button:hover { background: #eef1f6; }
+ #toolbar .nav-arrow { font-weight: 700; }
+ #toolbar .range { color: #6b7076; font-size: 13px; }
+ #toolbar .spacer { flex: 1 1 auto; }
+ #toolbar label { color: #6b7076; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+ #toolbar input[type="date"] {
+   font: inherit;
+   border: 1px solid var(--col-border);
+   border-radius: 6px;
+   padding: 3px 6px;
+ }
+
+
+ .txt {
+   flex: 1 1 auto;
+   word-break: break-word;
+   cursor: text;
+   padding: 1px 2px;
+   min-width: 0;
+ }
+ .row.done .txt { color: var(--done); text-decoration: line-through; }
+
+
+ .txt-input {
+   flex: 1 1 auto;
+   font: inherit;
+   border: 1px solid var(--accent);
+   border-radius: 4px;
+   padding: 1px 3px;
+   outline: none;
+   min-width: 0;
+ }
+
+
+ .add-row { display: flex; align-items: center; gap: 4px; padding: 2px 3px; }
+ .add-row .radio { cursor: text; }
+ .add-input {
+   flex: 1 1 auto;
+   font: inherit;
+   border: none;
+   background: transparent;
+   outline: none;
+   color: var(--text);
+   padding: 1px 2px;
+   min-width: 0;
+ }
+ .add-input::placeholder { color: #b5b9c0; }
+
+
+ /* popups */
+ .popup {
+   position: fixed;
+   z-index: 1000;
+   background: #fff;
+   border: 1px solid #d0d3d9;
+   border-radius: 8px;
+   box-shadow: 0 6px 24px rgba(0,0,0,.18);
+   padding: 6px;
+ }
+ .emoji-grid { display: grid; grid-template-columns: repeat(6, 28px); gap: 2px; }
+ .emoji-grid button, .menu button {
+   border: none; background: transparent; cursor: pointer; border-radius: 6px;
+   font: inherit;
+ }
+ .emoji-grid button { width: 28px; height: 28px; font-size: 16px; }
+ .emoji-grid button:hover, .menu button:hover { background: #eef1f6; }
+ .emoji-clear { margin-top: 4px; width: 100%; font-size: 12px; color: #666; padding: 4px; }
+ .menu { display: flex; flex-direction: column; min-width: 150px; }
+ .menu button { text-align: left; padding: 6px 10px; font-size: 13px; }
+ .menu .sep { height: 1px; background: #eee; margin: 3px 0; }
+ .menu button.danger { color: #c0392b; }
+
+
+ #goals {
+   display: flex;
+   gap: 10px;
+   margin-top: 16px;
+   align-items: flex-start;
+ }
+ .standing {
+   flex: 1 1 0;
+   min-width: 0;
+   background: var(--col-bg);
+   border: 1px solid var(--col-border);
+   border-radius: 10px;
+   padding: 10px 12px;
+ }
+ .standing .standing-head {
+   font-size: 13px;
+   font-weight: 700;
+   text-transform: uppercase;
+   letter-spacing: .04em;
+   color: #6b7076;
+   margin-bottom: 6px;
+ }
+
+
+ .hint {
+   margin-top: 14px; color: #9aa0a6; font-size: 12px;
+ }
+ .hint code { background: #e9ebef; padding: 1px 5px; border-radius: 4px; }
+
+
+ /* ---------- sign-in gate: nothing shows until signed in ---------- */
+ #gate { display: none; }
+ body.signed-out #gate {
+   display: flex; flex-direction: column; align-items: center; justify-content: center;
+   gap: 14px; min-height: 80vh; text-align: center; padding: 24px;
+ }
+ body.signed-out #toolbar,
+ body.signed-out #week,
+ body.signed-out #goals,
+ body.signed-out .hint { display: none !important; }
+ #gate h2 { margin: 0; font-weight: 600; color: #333; }
+ #gate p { margin: 0; color: #8a8f98; max-width: 360px; font-size: 13px; }
+ #gate button {
+   font: inherit; border: 1px solid var(--col-border); background: #fff;
+   border-radius: 8px; padding: 10px 18px; cursor: pointer; font-weight: 600; color: #333;
+ }
+ #gate button:hover { background: #eef1f6; }
+ #gateMsg { color: #c0392b; min-height: 16px; }
+
+
+ /* ---------- phone layout: one day per screen, swipe between dates ---------- */
+ @media (max-width: 640px) {
+   body { padding: 0; }
+   #toolbar {
+     padding: 8px;
+     flex-wrap: wrap;
+     gap: 6px;
+     position: sticky;
+     top: 0;
+     background: var(--bg);
+     z-index: 5;
+   }
+   #toolbar .range { flex-basis: 100%; order: 9; }
+
+
+   #week {
+     display: flex;
+     grid-template-columns: none;
+     overflow-x: auto;
+     gap: 0;
+     scroll-snap-type: x mandatory;
+     -webkit-overflow-scrolling: touch;
+     scrollbar-width: none;
+   }
+   #week::-webkit-scrollbar { display: none; }
+   .col {
+     flex: 0 0 100vw;
+     width: 100vw;
+     min-width: 100vw;
+     scroll-snap-align: start;
+     border-radius: 0;
+     border-left: none;
+     border-right: 1px solid var(--col-border);
+     min-height: 60vh;
+   }
+
+
+   /* Goals / Ongoings stack vertically under the week */
+   #goals { flex-direction: column; padding: 8px; }
+   .standing { flex: 1 1 auto; width: 100%; }
+
+
+   .hint { padding: 0 8px 16px; }
+ }
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+ <div id="gate">
+   <h2>Daily To-Do</h2>
+   <p>Sign in with Google to load your to-dos from your sheet.</p>
+   <button id="gateSignin">Sign in with Google</button>
+   <p id="gateMsg"></p>
+ </div>
+ <div id="toolbar">
+   <button class="nav-arrow" id="prevWeek" title="Previous week">◀</button>
+   <button id="todayBtn" title="Jump to today">Today</button>
+   <button class="nav-arrow" id="nextWeek" title="Next week">▶</button>
+   <span class="range" id="range"></span>
+   <span class="spacer"></span>
+   <label>Jump to <input type="date" id="jump" /></label>
+   <button id="signin" title="Sign in to sync with your Google Sheet">Sign in with Google</button>
+   <span class="range" id="authStatus">Offline</span>
+ </div>
+ <div id="week"></div>
+ <div id="goals"></div>
+
+
+<script>
+(() => {
+ "use strict";
+
+
+ const STORE_KEY = "gpark-todo-v1";
+ const SECTIONS = ["regular", "aspirational", "eventually"];
+ const SECTION_LABELS = {
+   regular: "Today",
+   aspirational: "Aspirationally",
+   eventually: "Eventually",
+ };
+ const EMOJIS = ["❕","‼️","❓"];
+ // standing lists that persist regardless of date, kept as a separate set per
+ // year (stored under sentinel "dates" like "__goals__:2027")
+ const GOALS_PREFIX = "__goals__";
+ const ONGOINGS_PREFIX = "__ongoings__";
+ function standingKey(prefix, year) { return `${prefix}:${year}`; }
+
+
+ // ======================================================================
+ //  SETUP (one time, ~5 min, on a PERSONAL Google account)
+ //  Data lives in your Google Sheet; sign-in is required to use the app.
+ //
+ //  Get a Client ID:
+ //   1. https://console.cloud.google.com -> create a project.
+ //   2. APIs & Services -> Library -> enable "Google Sheets API".
+ //   3. OAuth consent screen -> External -> add your Google address as a Test user.
+ //   4. Credentials -> Create credentials -> OAuth client ID -> Web application.
+ //      Under "Authorized JavaScript origins" add the exact URL you open this from
+ //      (e.g. http://localhost:8787 for testing, and your hosted URL for your phone).
+ //   5. Copy the Client ID into CLIENT_ID below (it is public; safe to embed).
+ //
+ //  Host it: file:// and localhost won't work from your phone. Put this one file on
+ //  any static host (GitHub Pages / Cloudflare Pages / Netlify) and register that
+ //  origin in step 4.
+ //
+ //  Sheet layout: one tab per year (titled e.g. "2026"); row 1 = headers;
+ //  col A = Goals, col B = Ongoings, col C = Jan 1, each later column = the next day
+ //  (dates are matched by column position, so header text can be anything).
+ //  Cell encoding: leading emoji = radio; ~~text~~ = done; trailing #aspirational /
+ //  #eventually = that section; leading "↳" per level = indented subtask.
+ //  A missing year tab is auto-created the first time the app writes to it.
+ // ======================================================================
+ const CLIENT_ID = "641201930886-pdnn298cp62bbsjun8o9jc2u0au60kfd.apps.googleusercontent.com";
+ const SPREADSHEET_ID = "127Sqr0bh7jqmknIFWMuHR5DN151kLg_4KttBYOa9SaI";
+ const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+ const SYNC_ROWS = 100; // rows per column we read / overwrite
+
+
+ // ---------- state ----------
+ const defaultState = () => ({ tasks: [], sectionCollapsed: {}, forceShow: {}, seq: 1 });
+ let state = load();
+ let selectedId = null;
+
+
+ function load() {
+   try {
+     const raw = localStorage.getItem(STORE_KEY);
+     if (!raw) return defaultState();
+     const s = JSON.parse(raw);
+     if (!s.tasks) return defaultState();
+     if (!s.sectionCollapsed) s.sectionCollapsed = {};
+     if (!s.forceShow) s.forceShow = {};
+     // migrate legacy un-yeared standing lists into the current year's set
+     const yr = new Date().getFullYear();
+     for (const t of s.tasks) {
+       if (t.date === GOALS_PREFIX) t.date = standingKey(GOALS_PREFIX, yr);
+       else if (t.date === ONGOINGS_PREFIX) t.date = standingKey(ONGOINGS_PREFIX, yr);
+     }
+     if (!s.seq) s.seq = s.tasks.reduce((m, t) => Math.max(m, (+t.id || 0)), 0) + 1;
+     return s;
+   } catch (e) {
+     console.error("load failed", e);
+     return defaultState();
+   }
+ }
+ function save() {
+   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+   catch (e) { console.error("save failed", e); }
+   scheduleSync(); // push changes to the Google Sheet (no-op when signed out)
+ }
+ function newId() { return "t" + (state.seq++); }
+
+
+ // ---------- dates ----------
+ function ymd(d) {
+   const y = d.getFullYear();
+   const m = String(d.getMonth() + 1).padStart(2, "0");
+   const dd = String(d.getDate()).padStart(2, "0");
+   return `${y}-${m}-${dd}`;
+ }
+ function startOfYesterday() {
+   const start = new Date();
+   start.setHours(0, 0, 0, 0);
+   start.setDate(start.getDate() - 1); // week view default: start from yesterday
+   return start;
+ }
+ function daysFrom(start) {
+   const days = [];
+   for (let i = 0; i < 7; i++) {
+     const d = new Date(start);
+     d.setHours(0, 0, 0, 0);
+     d.setDate(start.getDate() + i);
+     days.push(d);
+   }
+   return days;
+ }
+ const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+ const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+ let viewStart = startOfYesterday();
+ const TODAY = ymd(new Date());
+
+
+ // ---------- task helpers ----------
+ const byId = (id) => state.tasks.find((t) => t.id === id);
+
+
+ function group(date, section, parentId) {
+   return state.tasks
+     .filter((t) => t.date === date && t.section === section && t.parentId === parentId)
+     .sort((a, b) => a.order - b.order);
+ }
+ function children(id) {
+   const p = byId(id);
+   if (!p) return [];
+   return state.tasks
+     .filter((t) => t.parentId === id)
+     .sort((a, b) => a.order - b.order);
+ }
+ function descendants(id) {
+   const out = [];
+   const walk = (pid) => {
+     for (const c of state.tasks.filter((t) => t.parentId === pid)) {
+       out.push(c);
+       walk(c.id);
+     }
+   };
+   walk(id);
+   return out;
+ }
+
+
+ // Roll incomplete aspirational / eventually items forward to today.
+ // A day's items only move once that day is complete (date strictly < today),
+ // so today's own items stay put. Regular tasks never auto-roll. A whole
+ // subtree moves together, and only if something in it is still undone.
+ function rollOver() {
+   let changed = false;
+   for (const sec of ["aspirational", "eventually"]) {
+     const movers = [];
+     for (const top of state.tasks.filter(
+       (t) => t.section === sec && t.parentId === null && t.date < TODAY
+     )) {
+       const sub = [top, ...descendants(top.id)];
+       if (sub.some((x) => !x.done)) movers.push({ top, sub });
+     }
+     if (!movers.length) continue;
+     changed = true;
+     let ord = group(TODAY, sec, null).length; // append after existing today items
+     for (const m of movers) {
+       for (const x of m.sub) x.date = TODAY;
+       m.top.order = ord++;
+     }
+   }
+   if (changed) save();
+ }
+
+
+ function addTask(date, section, text) {
+   const g = group(date, section, null);
+   const t = {
+     id: newId(), text: text || "", emoji: "", done: false,
+     date, section, parentId: null, order: g.length, collapsed: false,
+   };
+   state.tasks.push(t);
+   save();
+   return t;
+ }
+
+
+ function deleteTask(id) {
+   const ids = new Set([id, ...descendants(id).map((t) => t.id)]);
+   state.tasks = state.tasks.filter((t) => !ids.has(t.id));
+   if (selectedId && ids.has(selectedId)) selectedId = null;
+   save();
+ }
+
+
+ // reposition `task` into (date, section, parentId) at index
+ function placeInGroup(task, date, section, parentId, index) {
+   // cascade date/section to descendants (they move with the parent)
+   for (const d of descendants(task.id)) { d.date = date; d.section = section; }
+   task.date = date;
+   task.section = section;
+   task.parentId = parentId;
+   const g = group(date, section, parentId).filter((t) => t.id !== task.id);
+   const i = Math.max(0, Math.min(index, g.length));
+   g.splice(i, 0, task);
+   g.forEach((t, k) => (t.order = k));
+ }
+
+
+ function indent(id) {
+   const task = byId(id);
+   if (!task) return;
+   const sibs = group(task.date, task.section, task.parentId);
+   const idx = sibs.findIndex((t) => t.id === id);
+   if (idx <= 0) return; // need a previous sibling
+   const prev = sibs[idx - 1];
+   // prevent cycles (prev cannot be a descendant of task)
+   if (descendants(id).some((d) => d.id === prev.id)) return;
+   const kids = children(prev.id);
+   placeInGroup(task, task.date, task.section, prev.id, kids.length);
+   save();
+ }
+
+
+ function outdent(id) {
+   const task = byId(id);
+   if (!task || task.parentId === null) return;
+   const parent = byId(task.parentId);
+   const grandParent = parent ? parent.parentId : null;
+   const g = group(task.date, task.section, grandParent);
+   const pIdx = g.findIndex((t) => t.id === (parent && parent.id));
+   placeInGroup(task, task.date, task.section, grandParent, pIdx + 1);
+   save();
+ }
+
+
+ // ---------- rendering ----------
+ const weekEl = document.getElementById("week");
+
+
+ let wantScrollToToday = true; // on phones, open on today's column
+
+
+ function render() {
+   maybeLoad(); // pull any newly-visible years from the sheet (async, re-renders)
+
+
+   // keep focus target info for add inputs
+   const active = document.activeElement;
+   const refocus = active && active.classList && active.classList.contains("add-input")
+     ? active.dataset.key : null;
+   const caret = active && active.selectionStart != null ? active.selectionStart : null;
+
+
+   const days = daysFrom(viewStart);
+   weekEl.innerHTML = "";
+   for (const d of days) weekEl.appendChild(renderColumn(d));
+
+
+   const rangeEl = document.getElementById("range");
+   if (rangeEl) {
+     const a = days[0], b = days[6];
+     rangeEl.textContent = `${MON[a.getMonth()]} ${a.getDate()} – ${MON[b.getMonth()]} ${b.getDate()}, ${b.getFullYear()}`;
+   }
+   const jump = document.getElementById("jump");
+   if (jump && document.activeElement !== jump) jump.value = ymd(viewStart);
+
+
+   renderStanding();
+
+
+   if (refocus) {
+     const el = weekEl.querySelector(`.add-input[data-key="${CSS.escape(refocus)}"]`);
+     if (el) { el.focus(); if (caret != null) { try { el.setSelectionRange(caret, caret); } catch (e) {} } }
+   }
+
+
+   // phone: center today's column in the horizontal snap scroller
+   if (wantScrollToToday && window.matchMedia("(max-width: 640px)").matches) {
+     const todayCol = weekEl.querySelector(".col.today");
+     if (todayCol) {
+       weekEl.scrollLeft = todayCol.offsetLeft - weekEl.offsetLeft;
+       wantScrollToToday = false;
+     }
+   }
+ }
+
+
+ // standing, date-independent lists (Goals / Ongoings) shown below the week
+ function renderStanding() {
+   const host = document.getElementById("goals");
+   if (!host) return;
+   host.innerHTML = "";
+   const year = daysFrom(viewStart)[3].getFullYear(); // year of the middle of the viewed week
+   const defs = [
+     [standingKey(GOALS_PREFIX, year), `Goals · ${year}`],
+     [standingKey(ONGOINGS_PREFIX, year), `Ongoings · ${year}`],
+   ];
+   for (const [key, title] of defs) {
+     const panel = document.createElement("div"); // recreated each render -> safe to attach listeners
+     panel.className = "standing";
+     const head = document.createElement("div");
+     head.className = "standing-head";
+     head.textContent = title;
+     panel.appendChild(head);
+
+
+     const list = document.createElement("div");
+     list.className = "list";
+     for (const t of group(key, "regular", null)) list.appendChild(renderGroup(t, 0));
+     panel.appendChild(list);
+     panel.appendChild(renderAddRow(key, "regular"));
+
+
+     attachDrop(panel, () => ({ list, date: key, section: "regular" }));
+     host.appendChild(panel);
+   }
+ }
+
+
+ function renderColumn(d) {
+   const date = ymd(d);
+   const wd = d.getDay();
+   const weekend = wd === 0 || wd === 6;
+   const col = document.createElement("div");
+   col.className = "col" + (weekend ? " weekend" : "") + (date === TODAY ? " today" : "");
+
+
+   const head = document.createElement("div");
+   head.className = "col-head";
+   const dow = document.createElement("div");
+   dow.className = "dow";
+   dow.textContent = DOW[wd];
+   const dt = document.createElement("div");
+   dt.className = "date";
+   dt.textContent = `${MON[d.getMonth()]} ${d.getDate()}`;
+   head.appendChild(dow);
+   head.appendChild(dt);
+   col.appendChild(head);
+
+
+   for (const section of SECTIONS) {
+     const el = renderSection(date, section);
+     if (el) col.appendChild(el);
+   }
+
+
+   // right-click the column to reveal/hide its aspirationally / eventually sections
+   col.addEventListener("contextmenu", (e) => {
+     e.preventDefault();
+     showColumnMenu(e.clientX, e.clientY, date);
+   });
+   // column-level drop fallback -> regular section (covers header / empty gaps / empty days)
+   attachDrop(col, () => ({ list: col.querySelector(".list"), date, section: "regular" }));
+   return col;
+ }
+
+
+ function sectionCollapseKey(date, section) { return `${date}:${section}`; }
+ function isSectionCollapsed(date, section) {
+   return !!state.sectionCollapsed[sectionCollapseKey(date, section)];
+ }
+ function sectionHasItems(date, section) {
+   return state.tasks.some((t) => t.date === date && t.section === section);
+ }
+ // postit sections (aspirationally / eventually) are hidden unless they have
+ // items or the user explicitly revealed them via the column right-click menu.
+ function isSectionVisible(date, section) {
+   if (section === "regular") return true;
+   if (date === TODAY) return true; // today always shows both postit sections
+   return sectionHasItems(date, section) || !!state.forceShow[sectionCollapseKey(date, section)];
+ }
+
+
+ function renderSection(date, section) {
+   const postit = section !== "regular";
+   const visible = !postit || isSectionVisible(date, section);
+
+
+   const wrap = document.createElement("div");
+   wrap.className = "section" + (postit ? " postit" : "") + (visible ? "" : " drop-only");
+
+
+   const collapsed = visible && postit && isSectionCollapsed(date, section);
+
+
+   const head = document.createElement("div");
+   head.className = "section-head" + (collapsed ? " collapsed" : "");
+   if (postit) {
+     const caret = document.createElement("span");
+     caret.className = "caret";
+     caret.textContent = "▼";
+     head.appendChild(caret);
+     head.addEventListener("click", () => {
+       const k = sectionCollapseKey(date, section);
+       state.sectionCollapsed[k] = !isSectionCollapsed(date, section);
+       save(); render();
+     });
+   }
+   head.appendChild(document.createTextNode(SECTION_LABELS[section]));
+   wrap.appendChild(head);
+
+
+   if (collapsed) {
+     attachDrop(wrap, () => ({ list: null, date, section }));
+     return wrap;
+   }
+
+
+   const list = document.createElement("div");
+   list.className = "list";
+   for (const t of group(date, section, null)) list.appendChild(renderGroup(t, 0));
+   wrap.appendChild(list);
+
+
+   // always-empty add row
+   wrap.appendChild(renderAddRow(date, section));
+
+
+   // the whole section is a drop target (covers list, add-row and padding)
+   attachDrop(wrap, () => ({ list, date, section }));
+   return wrap;
+ }
+
+
+ function renderGroup(task, depth) {
+   const g = document.createElement("div");
+   g.className = "task-group";
+   g.dataset.id = task.id;
+   g.appendChild(renderRow(task));
+
+
+   const kids = children(task.id);
+   if (kids.length && !task.collapsed) {
+     const kwrap = document.createElement("div");
+     kwrap.className = "children";
+     for (const c of kids) kwrap.appendChild(renderGroup(c, depth + 1));
+     g.appendChild(kwrap);
+   }
+   return g;
+ }
+
+
+ function renderRow(task) {
+   const row = document.createElement("div");
+   row.className = "row" + (task.done ? " done" : "") + (task.id === selectedId ? " selected" : "");
+   row.dataset.id = task.id;
+   row.draggable = true;
+
+
+   // radio / emoji
+   const radio = document.createElement("span");
+   const hasEmoji = !!task.emoji;
+   radio.className = "radio" + (hasEmoji ? "" : (task.done ? " done" : " empty"));
+   radio.textContent = hasEmoji ? task.emoji : (task.done ? "✓" : "");
+   if (task.done && !hasEmoji) { radio.style.color = "var(--accent)"; radio.style.fontWeight = "700"; }
+   radio.title = "Click to toggle done · right-click to set emoji";
+   radio.addEventListener("click", (e) => {
+     e.stopPropagation();
+     task.done = !task.done;
+     save(); render();
+   });
+   radio.addEventListener("contextmenu", (e) => {
+     e.preventDefault(); e.stopPropagation();
+     showEmojiPicker(e.clientX, e.clientY, task.id);
+   });
+   row.appendChild(radio);
+
+
+   // elbow arrow on the indented (child) item itself: left of text, right of radio
+   if (task.parentId !== null) {
+     const elbow = document.createElement("span");
+     elbow.className = "elbow";
+     elbow.textContent = "↳";
+     elbow.addEventListener("click", (e) => {
+       e.stopPropagation(); selectedId = task.id; render();
+     });
+     row.appendChild(elbow);
+   }
+
+
+   // collapse dropdown on any item that has children
+   const kids = children(task.id);
+   if (kids.length) {
+     const c = document.createElement("span");
+     c.className = "caret-child";
+     c.textContent = task.collapsed ? "▶" : "▼";
+     c.title = task.collapsed ? "Expand" : "Collapse";
+     c.addEventListener("click", (e) => {
+       e.stopPropagation();
+       task.collapsed = !task.collapsed;
+       save(); render();
+     });
+     row.appendChild(c);
+   }
+
+
+   // text
+   const txt = document.createElement("span");
+   txt.className = "txt";
+   txt.textContent = task.text || " ";
+   txt.addEventListener("click", (e) => {
+     e.stopPropagation();
+     selectedId = task.id; render();
+   });
+   txt.addEventListener("dblclick", (e) => {
+     e.stopPropagation();
+     editRow(row, task);
+   });
+   row.appendChild(txt);
+
+
+   row.addEventListener("contextmenu", (e) => {
+     e.preventDefault();
+     e.stopPropagation();
+     selectedId = task.id;
+     showContextMenu(e.clientX, e.clientY, task.id);
+   });
+
+
+   // drag
+   row.addEventListener("dragstart", (e) => {
+     e.stopPropagation();
+     dragId = task.id;
+     row.classList.add("dragging");
+     document.body.classList.add("drag-active"); // reveals hidden postit drop strips
+     e.dataTransfer.effectAllowed = "move";
+     try { e.dataTransfer.setData("text/plain", task.id); } catch (err) {}
+   });
+   row.addEventListener("dragend", () => {
+     dragId = null;
+     document.body.classList.remove("drag-active");
+     document.querySelectorAll(".dragging").forEach((el) => el.classList.remove("dragging"));
+     document.querySelectorAll(".drop-hint").forEach((el) => el.classList.remove("drop-hint"));
+   });
+
+
+   return row;
+ }
+
+
+ function renderAddRow(date, section) {
+   const row = document.createElement("div");
+   row.className = "add-row";
+   const radio = document.createElement("span");
+   radio.className = "radio empty";
+   row.appendChild(radio);
+
+
+   const input = document.createElement("input");
+   input.className = "add-input";
+   input.type = "text";
+   input.placeholder = "Add a task…";
+   input.dataset.key = `${date}:${section}`;
+   input.addEventListener("keydown", (e) => {
+     if (e.key === "Enter") {
+       const v = input.value.trim();
+       if (v) {
+         addTask(date, section, v);
+         input.value = "";
+         render(); // refocus handled in render()
+       }
+     } else if (e.key === "Escape") {
+       input.value = "";
+       input.blur();
+     }
+   });
+   radio.addEventListener("click", () => input.focus());
+   row.appendChild(input);
+   return row;
+ }
+
+
+ // inline edit
+ function editRow(row, task) {
+   const input = document.createElement("input");
+   input.className = "txt-input";
+   input.value = task.text;
+   const txt = row.querySelector(".txt");
+   row.replaceChild(input, txt);
+   input.focus();
+   input.setSelectionRange(input.value.length, input.value.length);
+   let committed = false;
+   const commit = () => {
+     if (committed) return; committed = true;
+     task.text = input.value.trim();
+     save(); render();
+   };
+   input.addEventListener("keydown", (e) => {
+     if (e.key === "Enter") { e.preventDefault(); commit(); }
+     else if (e.key === "Escape") { committed = true; render(); }
+     e.stopPropagation();
+   });
+   input.addEventListener("blur", commit);
+ }
+
+
+ // ---------- drag & drop ----------
+ let dragId = null;
+
+
+ // Attach drop handling to any element. getCtx() returns {list, date, section}
+ // where list may be null (drop at end of group, e.g. a collapsed section).
+ function attachDrop(el, getCtx) {
+   el.addEventListener("dragover", (e) => {
+     if (!dragId) return;
+     e.preventDefault();
+     e.dataTransfer.dropEffect = "move";
+   });
+   el.addEventListener("drop", (e) => {
+     if (!dragId) return;
+     e.preventDefault();
+     e.stopPropagation();
+     const ctx = getCtx();
+     if (!ctx) return;
+     const task = byId(dragId);
+     if (!task) return;
+     const idx = ctx.list ? dropIndex(ctx.list, e.clientY)
+                          : group(ctx.date, ctx.section, null).length;
+     placeInGroup(task, ctx.date, ctx.section, null, idx);
+     save();
+     dragId = null;
+     render();
+   });
+ }
+
+
+ function dropIndex(list, y) {
+   const groups = [...list.querySelectorAll(":scope > .task-group")]
+     .filter((g) => g.dataset.id !== dragId);
+   let idx = groups.length;
+   for (let i = 0; i < groups.length; i++) {
+     const r = groups[i].querySelector(":scope > .row").getBoundingClientRect();
+     if (y < r.top + r.height / 2) { idx = i; break; }
+   }
+   return idx;
+ }
+
+
+ // ---------- popups ----------
+ let openPopup = null;
+ function closePopup() {
+   if (openPopup) { openPopup.remove(); openPopup = null; }
+ }
+ function positionPopup(el, x, y) {
+   document.body.appendChild(el);
+   const r = el.getBoundingClientRect();
+   let px = x, py = y;
+   if (px + r.width > window.innerWidth - 8) px = window.innerWidth - r.width - 8;
+   if (py + r.height > window.innerHeight - 8) py = window.innerHeight - r.height - 8;
+   el.style.left = Math.max(8, px) + "px";
+   el.style.top = Math.max(8, py) + "px";
+ }
+
+
+ function showEmojiPicker(x, y, id) {
+   closePopup();
+   const task = byId(id);
+   if (!task) return;
+   const pop = document.createElement("div");
+   pop.className = "popup";
+   const grid = document.createElement("div");
+   grid.className = "emoji-grid";
+   for (const em of EMOJIS) {
+     const b = document.createElement("button");
+     b.textContent = em;
+     b.addEventListener("click", () => {
+       task.emoji = em; save(); closePopup(); render();
+     });
+     grid.appendChild(b);
+   }
+   pop.appendChild(grid);
+   const clear = document.createElement("button");
+   clear.className = "emoji-clear";
+   clear.textContent = "✕ clear emoji";
+   clear.addEventListener("click", () => {
+     task.emoji = ""; save(); closePopup(); render();
+   });
+   pop.appendChild(clear);
+   openPopup = pop;
+   positionPopup(pop, x, y);
+ }
+
+
+ function showContextMenu(x, y, id) {
+   closePopup();
+   const task = byId(id);
+   if (!task) return;
+   const menu = document.createElement("div");
+   menu.className = "popup menu";
+   const item = (label, fn, cls) => {
+     const b = document.createElement("button");
+     b.textContent = label;
+     if (cls) b.className = cls;
+     b.addEventListener("click", () => { fn(); closePopup(); });
+     menu.appendChild(b);
+   };
+   item(task.done ? "Mark not done" : "Mark done", () => { task.done = !task.done; save(); render(); });
+   item("Set emoji…", () => showEmojiPicker(x, y, id));
+   const sep1 = document.createElement("div"); sep1.className = "sep"; menu.appendChild(sep1);
+   item("Indent  (Tab)", () => { indent(id); render(); });
+   item("Outdent  (Shift+Tab)", () => { outdent(id); render(); });
+   const sep2 = document.createElement("div"); sep2.className = "sep"; menu.appendChild(sep2);
+   item("Edit text", () => {
+     const row = weekEl.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+     if (row) editRow(row, task);
+   });
+   item("Delete", () => { deleteTask(id); render(); }, "danger");
+   openPopup = menu;
+   positionPopup(menu, x, y);
+ }
+
+
+ function showColumnMenu(x, y, date) {
+   closePopup();
+   const menu = document.createElement("div");
+   menu.className = "popup menu";
+   let added = false;
+   for (const section of ["aspirational", "eventually"]) {
+     if (date === TODAY || sectionHasItems(date, section)) continue; // always shown -> nothing to toggle
+     const key = sectionCollapseKey(date, section);
+     const shown = !!state.forceShow[key];
+     const b = document.createElement("button");
+     b.textContent = (shown ? "Hide " : "Show ") + SECTION_LABELS[section].toLowerCase();
+     b.addEventListener("click", () => {
+       state.forceShow[key] = !shown;
+       save(); closePopup(); render();
+     });
+     menu.appendChild(b);
+     added = true;
+   }
+   if (!added) {
+     const note = document.createElement("div");
+     note.style.cssText = "padding:6px 10px;color:#8a8f98;font-size:12px;";
+     note.textContent = "Nothing to toggle";
+     menu.appendChild(note);
+   }
+   openPopup = menu;
+   positionPopup(menu, x, y);
+ }
+
+
+ document.addEventListener("mousedown", (e) => {
+   if (openPopup && !openPopup.contains(e.target)) closePopup();
+ });
+
+
+ // ---------- keyboard ----------
+ document.addEventListener("keydown", (e) => {
+   const tag = (e.target.tagName || "").toLowerCase();
+   const typing = tag === "input" || tag === "textarea" || e.target.isContentEditable;
+
+
+   if (e.key === "Escape") {
+     if (openPopup) { closePopup(); return; }
+     if (!typing && selectedId) { selectedId = null; render(); }
+     return;
+   }
+   if (typing) return;
+
+
+   if (e.key === "Tab" && selectedId) {
+     e.preventDefault();
+     if (e.shiftKey) outdent(selectedId); else indent(selectedId);
+     render();
+   } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+     e.preventDefault();
+     deleteTask(selectedId);
+     render();
+   } else if (e.key === "Enter" && selectedId) {
+     e.preventDefault();
+     const row = weekEl.querySelector(`.row[data-id="${CSS.escape(selectedId)}"]`);
+     const task = byId(selectedId);
+     if (row && task) editRow(row, task);
+   } else if (e.key === " " && selectedId) {
+     e.preventDefault();
+     const task = byId(selectedId);
+     if (task) { task.done = !task.done; save(); render(); }
+   }
+ });
+
+
+ // ================= Google Sheets backing =================
+ let accessToken = null;
+ let tokenClient = null;
+ let signedIn = false;
+ const loadedYears = new Set();
+ const loadingYears = new Set();
+ let knownTabs = null;             // Set of tab titles, lazily fetched
+ const syncSnapshot = {};          // internal date key -> JSON of last synced lines
+ let syncTimer = null;
+
+
+ function setAuthStatus(text, connected) {
+   const el = document.getElementById("authStatus");
+   if (el) el.textContent = text;
+   const btn = document.getElementById("signin");
+   if (btn) btn.textContent = connected ? "Google: on" : "Sign in with Google";
+ }
+ function setGateMsg(text) {
+   const el = document.getElementById("gateMsg");
+   if (el) el.textContent = text || "";
+ }
+ function updateGate() {
+   document.body.classList.toggle("signed-out", !signedIn);
+ }
+
+
+ function initAuth() {
+   if (!(window.google && google.accounts && google.accounts.oauth2)) {
+     setAuthStatus("(Google library blocked)", false);
+     setGateMsg("Couldn't load Google's sign-in library — check your connection, or that it isn't blocked.");
+     return false;
+   }
+   if (CLIENT_ID.startsWith("PASTE_")) {
+     setAuthStatus("(set CLIENT_ID)", false);
+     setGateMsg("Set CLIENT_ID in index.html (see the comment at the top of the file).");
+     return false;
+   }
+   if (!tokenClient) {
+     tokenClient = google.accounts.oauth2.initTokenClient({
+       client_id: CLIENT_ID,
+       scope: SHEETS_SCOPE,
+       callback: (resp) => {
+         if (resp && resp.access_token) {
+           accessToken = resp.access_token;
+           signedIn = true;
+           setGateMsg("");
+           setAuthStatus("Syncing…", true);
+           updateGate();
+           onSignedIn();
+         } else {
+           setAuthStatus("(sign-in failed)", false);
+         }
+       },
+     });
+   }
+   return true;
+ }
+
+
+ function requestToken(interactive) {
+   if (!initAuth()) return;
+   tokenClient.requestAccessToken({ prompt: interactive ? "consent" : "" });
+ }
+
+
+ async function onSignedIn() {
+   knownTabs = null;
+   loadedYears.clear();
+   try {
+     await ensureYearsLoaded(true);
+     rollOver();       // roll past aspirational/eventually forward, then sync
+     render();
+     await syncNow();
+     setAuthStatus("Synced", true);
+   } catch (e) {
+     console.error(e);
+     setAuthStatus("(sync error — see console)", true);
+   }
+ }
+
+
+ async function sheetsFetch(path, opts) {
+   const res = await fetch(
+     "https://sheets.googleapis.com/v4/spreadsheets/" + SPREADSHEET_ID + path,
+     {
+       ...opts,
+       headers: {
+         Authorization: "Bearer " + accessToken,
+         "Content-Type": "application/json",
+         ...(opts && opts.headers),
+       },
+     }
+   );
+   if (res.status === 401) {
+     signedIn = false; accessToken = null;
+     setAuthStatus("(session expired — sign in)", false);
+     updateGate();
+     throw new Error("token expired");
+   }
+   if (!res.ok) throw new Error("Sheets API " + res.status + ": " + (await res.text()));
+   return res.json();
+ }
+
+
+ async function fetchTabs() {
+   if (knownTabs) return knownTabs;
+   const data = await sheetsFetch("?fields=sheets.properties.title", { method: "GET" });
+   knownTabs = new Set((data.sheets || []).map((s) => s.properties.title));
+   return knownTabs;
+ }
+
+
+ async function ensureTab(year) {
+   const tabs = await fetchTabs();
+   const title = String(year);
+   if (tabs.has(title)) return;
+   await sheetsFetch(":batchUpdate", {
+     method: "POST",
+     body: JSON.stringify({ requests: [{ addSheet: { properties: { title } } }] }),
+   });
+   tabs.add(title);
+   // header row: Goals, Ongoings, then "Mon D YYYY" per day
+   const headers = ["Goals", "Ongoings"];
+   for (let mo = 0; mo < 12; mo++) {
+     const dim = new Date(year, mo + 1, 0).getDate();
+     for (let da = 1; da <= dim; da++) headers.push(`${MON[mo]} ${da} ${year}`);
+   }
+   await sheetsFetch(
+     "/values/" + encodeURIComponent(title + "!A1") + "?valueInputOption=RAW",
+     { method: "PUT", body: JSON.stringify({ values: [headers] }) }
+   );
+ }
+
+
+ // ----- column <-> internal-date-key math (positional: col C = Jan 1) -----
+ function colLetter(n) {
+   let s = "";
+   while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+   return s;
+ }
+ function dayOfYear(y, m, d) { // 0-based
+   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000);
+ }
+ function keyToColumn(key) {
+   if (key.startsWith(GOALS_PREFIX + ":")) return { year: +key.slice(GOALS_PREFIX.length + 1), col: 1 };
+   if (key.startsWith(ONGOINGS_PREFIX + ":")) return { year: +key.slice(ONGOINGS_PREFIX.length + 1), col: 2 };
+   const [y, m, d] = key.split("-").map(Number);
+   return { year: y, col: 3 + dayOfYear(y, m, d) };
+ }
+ function columnToKey(year, col) {
+   if (col === 1) return standingKey(GOALS_PREFIX, year);
+   if (col === 2) return standingKey(ONGOINGS_PREFIX, year);
+   const base = new Date(year, 0, 1);
+   base.setDate(base.getDate() + (col - 3));
+   return ymd(base);
+ }
+ function sectionsForKey(key) {
+   if (key.startsWith(GOALS_PREFIX + ":") || key.startsWith(ONGOINGS_PREFIX + ":")) return ["regular"];
+   return ["regular", "aspirational", "eventually"];
+ }
+
+
+ // ----- cell text <-> task -----
+ function parseCell(raw) {
+   let s = String(raw);
+   let depth = 0;
+   while (s.startsWith("↳")) { depth++; s = s.slice(1); if (s.startsWith(" ")) s = s.slice(1); }
+   s = s.replace(/^\s+/, "");
+   let section = "regular";
+   if (s.endsWith("#aspirational")) { section = "aspirational"; s = s.slice(0, -13).replace(/\s+$/, ""); }
+   else if (s.endsWith("#eventually")) { section = "eventually"; s = s.slice(0, -11).replace(/\s+$/, ""); }
+   let emoji = "";
+   for (const em of EMOJIS) { if (s.startsWith(em)) { emoji = em; s = s.slice(em.length).replace(/^\s/, ""); break; } }
+   let done = false;
+   s = s.trim();
+   if (s.length >= 4 && s.startsWith("~~") && s.endsWith("~~")) { done = true; s = s.slice(2, -2).trim(); }
+   return { depth, emoji, done, section, text: s };
+ }
+ function serializeCell(task, depth) {
+   let core = task.text;
+   if (task.done) core = "~~" + core + "~~";
+   if (task.emoji) core = task.emoji + " " + core;
+   if (task.section === "aspirational") core += " #aspirational";
+   else if (task.section === "eventually") core += " #eventually";
+   return "↳ ".repeat(depth) + core;
+ }
+
+
+ function serializeColumnLines(key) {
+   const lines = [];
+   for (const section of sectionsForKey(key)) {
+     const emit = (task, depth) => {
+       lines.push(serializeCell(task, depth));
+       for (const c of children(task.id)) emit(c, depth + 1);
+     };
+     for (const t of group(key, section, null)) emit(t, 0);
+   }
+   return lines;
+ }
+
+
+ function parseColumnInto(key, cells) {
+   const singleSection = sectionsForKey(key).length === 1;
+   const stack = [];              // stack[d] = last task id at depth d
+   const orderCounter = {};       // `section|{parent}` -> n
+   for (const raw of cells) {
+     if (raw == null || String(raw).trim() === "") continue;
+     const p = parseCell(raw);
+     const section = singleSection ? "regular" : p.section;
+     let depth = p.depth;
+     let parentId = depth > 0 ? (stack[depth - 1] || null) : null;
+     if (parentId) { const pt = byId(parentId); if (!pt || pt.section !== section) { parentId = null; depth = 0; } }
+     const gk = section + "|" + parentId;
+     const order = orderCounter[gk] || 0; orderCounter[gk] = order + 1;
+     const t = {
+       id: newId(), text: p.text, emoji: p.emoji, done: p.done,
+       date: key, section, parentId, order, collapsed: false,
+     };
+     state.tasks.push(t);
+     stack[depth] = t.id; stack.length = depth + 1;
+   }
+ }
+
+
+ async function pullYear(year) {
+   const lastCol = colLetter(3 + 366);
+   const range = `${year}!A2:${lastCol}${SYNC_ROWS + 1}`;
+   let data;
+   try {
+     data = await sheetsFetch("/values/" + encodeURIComponent(range), { method: "GET" });
+   } catch (e) {
+     const msg = String(e);
+     if (msg.includes("Unable to parse range") || msg.includes("400")) data = { values: [] };
+     else throw e;
+   }
+   // row-major: within a row only trailing cells are omitted, so a cell's index
+   // reliably maps to its column (A=0). Build per-column cell lists in row order.
+   const rows = data.values || [];
+   const colCells = {};
+   for (const row of rows) {
+     for (let c = 0; c < row.length; c++) {
+       (colCells[c + 1] = colCells[c + 1] || []).push(row[c]);
+     }
+   }
+   state.tasks = state.tasks.filter((t) => keyToColumn(t.date).year !== year);
+   for (const colNum of Object.keys(colCells).map(Number)) {
+     const key = columnToKey(year, colNum);
+     parseColumnInto(key, colCells[colNum]);
+     syncSnapshot[key] = JSON.stringify(serializeColumnLines(key));
+   }
+   loadedYears.add(year);
+ }
+
+
+ function visibleYears() {
+   const years = new Set();
+   for (const d of daysFrom(viewStart)) years.add(d.getFullYear());
+   years.add(daysFrom(viewStart)[3].getFullYear());
+   return years;
+ }
+
+
+ async function ensureYearsLoaded(force) {
+   if (!signedIn) return false;
+   const todo = [...visibleYears()].filter(
+     (y) => force || (!loadedYears.has(y) && !loadingYears.has(y))
+   );
+   if (!todo.length) return false;
+   todo.forEach((y) => loadingYears.add(y));
+   try { for (const y of todo) await pullYear(y); }
+   finally { todo.forEach((y) => loadingYears.delete(y)); }
+   return true;
+ }
+
+
+ function maybeLoad() {
+   if (!signedIn) return;
+   ensureYearsLoaded(false).then((loaded) => { if (loaded) render(); }).catch((e) => console.error(e));
+ }
+
+
+ function scheduleSync() {
+   if (!signedIn) return;
+   if (syncTimer) clearTimeout(syncTimer);
+   syncTimer = setTimeout(() => { syncNow().catch((e) => console.error("sync failed", e)); }, 1200);
+ }
+
+
+ async function syncNow() {
+   if (!signedIn) return;
+   const keys = new Set();
+   for (const t of state.tasks) keys.add(t.date);
+   for (const k of Object.keys(syncSnapshot)) keys.add(k);
+   for (const key of keys) {
+     if (!loadedYears.has(keyToColumn(key).year)) continue; // never touch an unloaded year
+     const lines = serializeColumnLines(key);
+     if (lines.length === 0 && syncSnapshot[key] === undefined) continue; // don't write empty columns
+     const cur = JSON.stringify(lines);
+     if (cur === syncSnapshot[key]) continue;
+     const { year, col } = keyToColumn(key);
+     await ensureTab(year);
+     const letter = colLetter(col);
+     const padded = lines.slice();
+     while (padded.length < SYNC_ROWS) padded.push("");
+     const range = `${year}!${letter}2:${letter}${1 + padded.length}`;
+     await sheetsFetch(
+       "/values/" + encodeURIComponent(range) + "?valueInputOption=RAW",
+       { method: "PUT", body: JSON.stringify({ values: padded.map((v) => [v]) }) }
+     );
+     syncSnapshot[key] = cur;
+   }
+   const el = document.getElementById("authStatus");
+   if (el && signedIn) el.textContent = "Synced";
+ }
+
+
+ // ---------- navigation ----------
+ function shiftWeek(n) {
+   viewStart.setDate(viewStart.getDate() + 7 * n);
+   render();
+ }
+ document.getElementById("prevWeek").addEventListener("click", () => shiftWeek(-1));
+ document.getElementById("nextWeek").addEventListener("click", () => shiftWeek(1));
+ document.getElementById("todayBtn").addEventListener("click", () => {
+   viewStart = startOfYesterday();
+   wantScrollToToday = true;
+   render();
+ });
+ document.getElementById("jump").addEventListener("change", (e) => {
+   const v = e.target.value;
+   if (!v) return;
+   const [y, m, d] = v.split("-").map(Number);
+   viewStart = new Date(y, m - 1, d);
+   viewStart.setHours(0, 0, 0, 0);
+   render();
+ });
+
+
+ // ---------- go ----------
+ updateGate();   // start gated — nothing shows until signed in
+ rollOver();
+ render();
+
+
+ // Google sign-in gates the whole UI (data lives in your Google Sheet)
+ document.getElementById("signin").addEventListener("click", () => requestToken(true));
+ document.getElementById("gateSignin").addEventListener("click", () => requestToken(true));
+ window.addEventListener("load", () => {
+   if (initAuth()) requestToken(false); // silent re-auth for returning users; shows gate if it fails
+ });
+})();
+</script>
+</body>
+</html>
+
+
+
