@@ -387,31 +387,7 @@
  function standingKey(prefix, year) { return `${prefix}:${year}`; }
 
 
- // ======================================================================
- //  SETUP (one time, ~5 min, on a PERSONAL Google account)
- //  Data lives in your Google Sheet; sign-in is required to use the app.
- //
- //  Get a Client ID:
- //   1. https://console.cloud.google.com -> create a project.
- //   2. APIs & Services -> Library -> enable "Google Sheets API".
- //   3. OAuth consent screen -> External -> add your Google address as a Test user.
- //   4. Credentials -> Create credentials -> OAuth client ID -> Web application.
- //      Under "Authorized JavaScript origins" add the exact URL you open this from
- //      (e.g. http://localhost:8787 for testing, and your hosted URL for your phone).
- //   5. Copy the Client ID into CLIENT_ID below (it is public; safe to embed).
- //
- //  Host it: file:// and localhost won't work from your phone. Put this one file on
- //  any static host (GitHub Pages / Cloudflare Pages / Netlify) and register that
- //  origin in step 4.
- //
- //  Sheet layout: one tab per year (titled e.g. "2026"); row 1 = headers;
- //  col A = Goals, col B = Ongoings, col C = Jan 1, each later column = the next day
- //  (dates are matched by column position, so header text can be anything).
- //  Cell encoding: leading emoji = radio; ~~text~~ = done; trailing #aspirational /
- //  #eventually = that section; leading "↳" per level = indented subtask.
- //  A missing year tab is auto-created the first time the app writes to it.
- // ======================================================================
- const CLIENT_ID = "641201930886-pdnn298cp62bbsjun8o9jc2u0au60kfd.apps.googleusercontent.com";
+ const CLIENT_ID = "641201930886-2cpljh7t29v3jv004uucrdim4e0v823r.apps.googleusercontent.com";
  const SPREADSHEET_ID = "127Sqr0bh7jqmknIFWMuHR5DN151kLg_4KttBYOa9SaI";
  const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
  const SYNC_ROWS = 100; // rows per column we read / overwrite
